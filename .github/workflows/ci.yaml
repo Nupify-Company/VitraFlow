@@ -1,0 +1,64 @@
+name: CI
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main, develop]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: vitraflow_test
+          POSTGRES_USER: vitraflow_test
+          POSTGRES_PASSWORD: ci_test_only
+        ports:
+          - 5432/tcp
+        options: >-
+          --health-cmd "pg_isready -h 127.0.0.1 -U vitraflow_test -d vitraflow_test"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@v6.0.10
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm typecheck
+      - run: pnpm lint
+      - run: pnpm test
+      - run: pnpm db:check
+
+      - name: Apply test migrations
+        run: pnpm db:migrate:test
+        env:
+          TEST_DATABASE_URL: postgresql://vitraflow_test:ci_test_only@127.0.0.1:${{ job.services.postgres.ports[5432] }}/vitraflow_test
+
+      - name: Run API and database tests
+        run: pnpm test:e2e
+        env:
+          TEST_DATABASE_URL: postgresql://vitraflow_test:ci_test_only@127.0.0.1:${{ job.services.postgres.ports[5432] }}/vitraflow_test
+
+      - run: pnpm build

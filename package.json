@@ -1,0 +1,30 @@
+{
+  "name": "vitraflow",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Multi-tenant digital catalog and inventory management platform.",
+  "packageManager": "pnpm@10.11.0",
+  "engines": {
+    "node": "^22.22.3 || ^24.15.0 || >=26.0.0"
+  },
+  "scripts": {
+    "dev": "turbo run dev",
+    "build": "turbo run build",
+    "lint": "turbo run lint",
+    "test": "turbo run test",
+    "typecheck": "turbo run typecheck",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "db:generate": "pnpm --filter @vitraflow/api db:generate",
+    "db:migrate": "pnpm --filter @vitraflow/api db:migrate",
+    "db:studio": "pnpm --filter @vitraflow/api db:studio",
+    "db:check": "pnpm --filter @vitraflow/api db:check",
+    "test:cov": "turbo run test:cov",
+    "test:e2e": "pnpm --filter @vitraflow/api test:e2e",
+    "db:migrate:test": "pnpm --filter @vitraflow/api db:migrate:test"
+  },
+  "devDependencies": {
+    "prettier": "^3.10.1",
+    "turbo": "^2.11.13"
+  }
+}

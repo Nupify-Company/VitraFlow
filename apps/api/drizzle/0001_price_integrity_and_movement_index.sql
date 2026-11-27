@@ -1,0 +1,3 @@
+CREATE INDEX "movements_member_idx" ON "inventory_movements" USING btree ("store_id","user_id");--> statement-breakpoint
+ALTER TABLE "products" ADD CONSTRAINT "products_price_finite_check" CHECK ("products"."price" <> 'NaN'::numeric AND ("products"."compare_at_price" IS NULL OR "products"."compare_at_price" <> 'NaN'::numeric));--> statement-breakpoint
+ALTER TABLE "product_variants" ADD CONSTRAINT "variants_price_finite_check" CHECK ("product_variants"."price_override" IS NULL OR "product_variants"."price_override" <> 'NaN'::numeric);

@@ -1,0 +1,182 @@
+services:
+  postgres:
+    image: postgres:17
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-vitraflow}
+      POSTGRES_USER: ${POSTGRES_USER:-vitraflow}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Configure POSTGRES_PASSWORD in .env}
+    ports:
+      - '127.0.0.1:${POSTGRES_PORT:-5432}:5432'
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck: &postgres_health
+      test: ['CMD-SHELL', 'pg_isready -h 127.0.0.1 -U $$POSTGRES_USER -d $$POSTGRES_DB']
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  postgres-test:
+    profiles: [test]
+    image: postgres:17
+    environment:
+      POSTGRES_DB: vitraflow_test
+      POSTGRES_USER: vitraflow_test
+      POSTGRES_PASSWORD: local_test_only
+    ports:
+      - '127.0.0.1:${TEST_POSTGRES_PORT:-5433}:5432'
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck: *postgres_health
+
+  api:
+    profiles: [app]
+    init: true
+    build:
+      context: .
+      dockerfile: infra/docker/development/api.Dockerfile
+    environment:
+      NODE_ENV: development
+      PORT: '3002'
+      HOST: 0.0.0.0
+      API_PREFIX: ${API_PREFIX:-api}
+      API_VERSION: ${API_VERSION:-1}
+      DATABASE_URL: ${DOCKER_DATABASE_URL:-}
+      CORS_ORIGINS: ${CORS_ORIGINS-http://localhost:3000,http://localhost:3001}
+    ports:
+      - '127.0.0.1:${API_PORT:-3002}:3002'
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:3002/'+process.env.API_PREFIX+'/v'+process.env.API_VERSION+'/health/ready').then(r=>{if(!r.ok)process.exitCode=1}).catch(()=>{process.exitCode=1})"
+      interval: 5s
+      timeout: 8s
+      retries: 10
+      start_period: 20s
+    develop:
+      watch:
+        - &root_manifest { action: rebuild, path: package.json }
+        - &lockfile { action: rebuild, path: pnpm-lock.yaml }
+        - &workspace_manifest { action: rebuild, path: pnpm-workspace.yaml }
+        - &dockerignore { action: rebuild, path: .dockerignore }
+        - &admin_manifest { action: rebuild, path: apps/admin/package.json }
+        - &api_manifest { action: rebuild, path: apps/api/package.json }
+        - &storefront_manifest { action: rebuild, path: apps/storefront/package.json }
+        - &dockerfiles { action: rebuild, path: infra/docker/development }
+        - &shared_packages {
+            action: sync,
+            path: packages,
+            target: /workspace/packages,
+            initial_sync: true,
+          }
+        - action: sync
+          path: apps/api/src
+          target: /workspace/apps/api/src
+          initial_sync: true
+        - action: sync
+          path: apps/api/drizzle
+          target: /workspace/apps/api/drizzle
+          initial_sync: true
+        - action: sync
+          path: apps/api/test
+          target: /workspace/apps/api/test
+          initial_sync: true
+        - action: rebuild
+          path: apps/api
+          ignore:
+            - src/
+            - package.json
+            - '*.md'
+            - drizzle/
+            - test/
+
+  admin:
+    profiles: [app]
+    init: true
+    build:
+      context: .
+      dockerfile: infra/docker/development/admin.Dockerfile
+    environment: &frontend_env
+      NODE_ENV: development
+      API_INTERNAL_URL: http://api:3002
+      NEXT_PUBLIC_API_URL: http://localhost:${API_PORT:-3002}
+    ports:
+      - '127.0.0.1:${ADMIN_PORT:-3001}:3001'
+    depends_on:
+      api:
+        condition: service_healthy
+    develop:
+      watch:
+        - *root_manifest
+        - *lockfile
+        - *workspace_manifest
+        - *dockerignore
+        - *admin_manifest
+        - *api_manifest
+        - *storefront_manifest
+        - *dockerfiles
+        - *shared_packages
+        - action: sync
+          path: apps/admin/src
+          target: /workspace/apps/admin/src
+          initial_sync: true
+        - action: sync
+          path: apps/admin/public
+          target: /workspace/apps/admin/public
+          initial_sync: true
+        - action: rebuild
+          path: apps/admin
+          ignore:
+            - src/
+            - package.json
+            - '*.md'
+            - next-env.d.ts
+            - public/
+
+  storefront:
+    profiles: [app]
+    init: true
+    build:
+      context: .
+      dockerfile: infra/docker/development/storefront.Dockerfile
+    environment: *frontend_env
+    ports:
+      - '127.0.0.1:${STOREFRONT_PORT:-3000}:3000'
+    depends_on:
+      api:
+        condition: service_healthy
+    develop:
+      watch:
+        - *root_manifest
+        - *lockfile
+        - *workspace_manifest
+        - *dockerignore
+        - *admin_manifest
+        - *api_manifest
+        - *storefront_manifest
+        - *dockerfiles
+        - *shared_packages
+        - action: sync
+          path: apps/storefront/src
+          target: /workspace/apps/storefront/src
+          initial_sync: true
+        - action: sync
+          path: apps/storefront/public
+          target: /workspace/apps/storefront/public
+          initial_sync: true
+        - action: rebuild
+          path: apps/storefront
+          ignore:
+            - src/
+            - package.json
+            - '*.md'
+            - next-env.d.ts
+            - public/
+
+volumes:
+  postgres_data:
